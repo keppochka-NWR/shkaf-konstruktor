@@ -1466,6 +1466,7 @@ function calculate(opts) {
   // Per-system валидация (limits из каталога Аристо)
   const sysIdxValid = num('profileSystem', 0);
   const sys = PROFILE_SYSTEMS[sysIdxValid];
+  let limitWarnings = []; // размеры вне каталога Аристо (принятые «Рассчитать всё равно» или при живом пересчёте)
   if (sys && sys.limits) {
     const L = sys.limits;
     const doorL = Math.round(W / N);
@@ -1477,14 +1478,17 @@ function calculate(opts) {
       violations.push('Ширина одной двери: ' + doorL + ' мм (W/N = ' + W + '/' + N + '; допустимо ' + L.doorL_min + '–' + L.doorL_max + ' мм для системы «' + sys.system + '»)');
     }
     if (violations.length > 0) {
-      // Do not interrupt typing or blur with a modal before the door count can
-      // be changed. Explicit Calculate still asks about catalogue exceptions.
-      if (silent) return;
+      // Живой пересчёт (silent) — без окна, но расчёт идёт дальше. Раньше здесь был return: после «Рассчитать всё равно»
+      // смена материала не доходила до расчёта и КП (25.11.2026: на экране «Белый Кристалл», в КП и цене — «Зеркало»).
+      // Явное «Рассчитать стоимость» по-прежнему спрашивает; предупреждение остаётся строкой под итогом.
+      if (!silent) {
       const proceed = confirm(
         '⚠️ Размеры вне каталоговых пределов Аристо:\n\n• ' + violations.join('\n• ') +
         '\n\nРассчитать всё равно?\n(OK — продолжить, Cancel — изменить параметры)'
       );
       if (!proceed) return;
+      }
+      limitWarnings = violations;
     }
   }
 
@@ -1706,7 +1710,7 @@ function calculate(opts) {
     softClose, softCloseCost,
     complexWork, complexCost,
     film, filmOn, filmCost,
-    total, profileName, frameGrad, dims, sectOpt,
+    total, profileName, frameGrad, dims, sectOpt, limitWarnings,
     // v1.2: передаём массив per-door sect-опций для визуализации
     doorSectOptArr: getAllDoorSectOpts(N),
     hasOverride: hasAnyDoorOverride(),
@@ -1773,6 +1777,7 @@ function renderResults(d) {
         (d.fills.length === 1 ? d.fills[0].n : d.fills.length + ' материалов') +
         (isPartition ? ' · одиночная перегородка' : '') +
       '</div>' +
+      (d.limitWarnings && d.limitWarnings.length ? '<div class="kupe-hero-warn" style="margin-top:6px;font-size:12px;line-height:1.35;color:#9a5b13">Вне каталога Аристо: ' + d.limitWarnings.map(w => escapeHtml(w)).join('; ') + '</div>' : '') +
     '</div>' +
 
     // — Ширина каждой двери (полотно с нахлёстом на ручку, js/kupe-door.js)
@@ -2517,6 +2522,8 @@ function updateKPPreview() {
 }
 
 function openKP() {
+  // 25.11.2026: КП — по текущему состоянию калькулятора (материал или размеры сменили после расчёта — пересчитать перед КП)
+  if (window._lastCalcData) recalculate();
   const t = getKPTotals();
   if (!t) return;
   // v1.3.1: обязательное заполнение клиента/телефона/менеджера перед формированием КП
